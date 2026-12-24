@@ -1,0 +1,146 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SOC build <soc-build@localhost>
+Date: Thu, 24 Dec 2026 13:54:34 +0000
+Subject: [PATCH 3/6] soc: hide web publishing and agent keys
+
+Web publishing: both share screens ignore the server's
+web_publish_enabled flag, so the section is never drawn.
+Agent keys: remove the three buttons/sections that open the agent-key
+screen (server row, share detail, share management modal). The screen
+itself and the client methods are left in place, unreachable.
+
+diff --git a/__tests__/serverListStableActions.test.ts b/__tests__/serverListStableActions.test.ts
+index 5bb95db..d6a9875 100644
+--- a/__tests__/serverListStableActions.test.ts
++++ b/__tests__/serverListStableActions.test.ts
+@@ -225,12 +225,13 @@ describe("server list keeps its buttons in place while /v1/server/info is slow",
+ 		expect(rowButtons(0).find((b) => b.textContent!.trim() === "Тариф и использование")!.disabled).toBe(false);
+ 	});
+ 
+-	test("logged-out server keeps Shares, Plan & Usage and Agent Keys disabled with the login hint", async () => {
++	test("logged-out server keeps Shares and Plan & Usage disabled with the login hint; no Agent Keys button (SOC build)", async () => {
+ 		const cache = new ServerInfoCache();
+ 		cache.remember(RU, BILLING_INFO);
+ 		mount([RU], cache, () => false);
+ 		await answerAll(BILLING_INFO);
+-		for (const label of ["Общие доступы", "Тариф и использование", "Ключи агента"]) {
++		expect(rowButtons(0).some((b) => b.textContent!.trim() === "Ключи агента")).toBe(false);
++		for (const label of ["Общие доступы", "Тариф и использование"]) {
+ 			const button = rowButtons(0).find((b) => b.textContent!.trim() === label)!;
+ 			expect(button.disabled).toBe(true);
+ 			expect(button.title).toBe("Войдите, чтобы управлять");
+diff --git a/src/components/RelayOnPremServerList.svelte b/src/components/RelayOnPremServerList.svelte
+index aec830d..7ac6a02 100644
+--- a/src/components/RelayOnPremServerList.svelte
++++ b/src/components/RelayOnPremServerList.svelte
+@@ -598,14 +598,6 @@
+ 						{uiText("shell.breadcrumb.planUsage")}
+ 					</button>
+ 				{/if}
+-				<button
+-					class="relay-server-btn"
+-					on:click={() => dispatch('openAgentKeys', { server })}
+-					disabled={!authStatus.isLoggedIn}
+-					title={authStatus.isLoggedIn ? undefined : uiText("serverList.loginRequiredHint")}
+-				>
+-					{uiText("shell.breadcrumb.agentKeys")}
+-				</button>
+ 				<button class="relay-server-btn" on:click={() => startEditServer(server)}>
+ 					{uiText("serverList.editButton")}
+ 				</button>
+diff --git a/src/components/RelayOnPremSettings.svelte b/src/components/RelayOnPremSettings.svelte
+index c552292..9125ed9 100644
+--- a/src/components/RelayOnPremSettings.svelte
++++ b/src/components/RelayOnPremSettings.svelte
+@@ -69,16 +69,6 @@
+ 		currentView = "shareDetail";
+ 	}
+ 
+-	function handleOpenAgentKeys() {
+-		currentView = "agentKeys";
+-	}
+-
+-	function handleOpenServerAgentKeys(event: CustomEvent<{ server: RelayOnPremServer }>) {
+-		selectedServer = event.detail.server;
+-		selectedShare = null;
+-		currentView = "agentKeys";
+-	}
+-
+ 	// Breadcrumb items
+ 	$: breadcrumbItems = getBreadcrumbs(currentView, selectedServer, selectedShare);
+ 
+@@ -182,7 +172,7 @@
+ 						{uiText("shell.servers.desc")}
+ 					</div>
+ 				</div>
+-				<RelayOnPremServerList {live} on:openShares={handleOpenShares} on:openBilling={handleOpenBilling} on:openAgentKeys={handleOpenServerAgentKeys} on:serversChanged={() => { authRefreshKey++; }} />
++				<RelayOnPremServerList {live} on:openShares={handleOpenShares} on:openBilling={handleOpenBilling} on:serversChanged={() => { authRefreshKey++; }} />
+ 			</div>
+ 		{:else if currentView === "shares" && selectedServer}
+ 			<ShareListView
+@@ -198,7 +188,6 @@
+ 				share={selectedShare}
+ 				on:createInvite={() => { currentView = "createInvite"; }}
+ 				on:deleted={handleShareDeleted}
+-				on:agentKeys={handleOpenAgentKeys}
+ 				on:updated={(e) => { selectedShare = e.detail; }}
+ 			/>
+ 		{:else if currentView === "createShare" && selectedServer}
+diff --git a/src/components/ShareDetailView.svelte b/src/components/ShareDetailView.svelte
+index 9cbfaf6..f7f3722 100644
+--- a/src/components/ShareDetailView.svelte
++++ b/src/components/ShareDetailView.svelte
+@@ -94,7 +94,7 @@
+ 				isOwner ? loadInvites() : Promise.resolve([]),
+ 			]);
+ 
+-			webPublishEnabled = serverInfo?.features?.web_publish_enabled ?? false;
++			webPublishEnabled = false; // SOC build: web publishing is hidden
+ 			webPublishDomain = serverInfo?.features?.web_publish_domain ?? null;
+ 			members = membersResult;
+ 			invites = invitesResult;
+@@ -803,19 +803,6 @@
+ 			</div>
+ 		{/if}
+ 
+-		<!-- Agent Keys (owner only) -->
+-		{#if isOwner}
+-		<div class="evc-section">
+-			<div class="evc-section-header">
+-				<div class="evc-section-title">{uiText("shell.breadcrumb.agentKeys")}</div>
+-				<button class="evc-small-btn" on:click={() => dispatch('agentKeys')}>{uiText("shareDetail.agentKeys.manageButton")}</button>
+-			</div>
+-			<div class="evc-setting-desc">
+-				{uiText("shareDetail.agentKeys.desc")}
+-			</div>
+-		</div>
+-		{/if}
+-
+ 		<!-- Web Publishing (owner + server supports it) -->
+ 		{#if isOwner && webPublishEnabled}
+ 			<div class="evc-section">
+diff --git a/src/ui/ShareManagementModal.ts b/src/ui/ShareManagementModal.ts
+index af29a56..851df09 100644
+--- a/src/ui/ShareManagementModal.ts
++++ b/src/ui/ShareManagementModal.ts
+@@ -260,7 +260,7 @@ export class ShareManagementModal extends Modal {
+ 				agentKeysPromise,
+ 			]);
+ 
+-			this.webPublishEnabled = serverInfo?.features?.web_publish_enabled ?? false;
++			this.webPublishEnabled = false; // SOC build: web publishing is hidden
+ 			this.webPublishDomain = serverInfo?.features?.web_publish_domain ?? null;
+ 			this.members = members;
+ 			this.invites = invites;
+@@ -468,11 +468,6 @@ export class ShareManagementModal extends Modal {
+ 			this.renderInvitesSection();
+ 		}
+ 
+-		// Agent Keys section - only for owners
+-		if (this.isOwner) {
+-			this.renderAgentKeysSection();
+-		}
+-
+ 		// Web Publishing section - only for owners when server supports it (moved here in v1.8.3)
+ 		if (this.isOwner && this.webPublishEnabled) {
+ 			this.renderWebPublishingSection();

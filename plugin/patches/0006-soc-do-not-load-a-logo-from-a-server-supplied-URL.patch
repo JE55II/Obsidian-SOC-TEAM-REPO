@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SOC build <soc-build@localhost>
+Date: Thu, 24 Dec 2026 13:58:35 +0000
+Subject: [PATCH 6/6] soc: do not load a logo from a server-supplied URL
+
+/v1/server/info may carry branding.logo_url, which the server list put
+straight into an <img src>, i.e. a fetch to whatever address the server
+names. Drop the field; the bundled logo is shown instead.
+
+diff --git a/src/serverInfoCache.ts b/src/serverInfoCache.ts
+index 79c09c9..1b8348b 100644
+--- a/src/serverInfoCache.ts
++++ b/src/serverInfoCache.ts
+@@ -22,7 +22,6 @@ export interface ServerInfoLike {
+ export function capabilitiesFromInfo(info: ServerInfoLike): ServerCapabilities {
+ 	return {
+ 		billing: info.edition === "enterprise" && info.features?.billing_enabled === true,
+-		logoUrl: info.branding?.logo_url,
+ 	};
+ }
+ 

@@ -1,0 +1,37 @@
+filters:
+  and:
+    - 'type == "playbook"'
+    - '!file.inFolder("Obsidian-Templates")'
+formulas:
+  # A playbook is stale when it was never reviewed, or reviewed more than 180 days ago.
+  stale: 'if(reviewed, (today() - date(reviewed)).days > 180, true)'
+properties:
+  file.name:
+    displayName: Playbook
+  formula.stale:
+    displayName: Stale
+views:
+  - type: table
+    name: Playbooks
+    order:
+      - file.name
+      - note.Alert name
+      - owner
+      - reviewed
+      - formula.stale
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Stale playbooks
+    filters:
+      and:
+        - 'formula.stale'
+    order:
+      - file.name
+      - note.Alert name
+      - owner
+      - reviewed
+    sort:
+      - property: reviewed
+        direction: ASC

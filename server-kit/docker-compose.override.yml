@@ -1,0 +1,136 @@
+# SOC shared vault: override for upstream infra/docker-compose.yml (EVC Team Relay v1.13.11).
+# gen-env.sh links this file next to the upstream compose file, where Compose loads it by itself.
+# Needs Docker Compose 2.24 or later (for !reset and !override).
+#
+# Every image is pinned by version and digest. Each one can be replaced through its *_IMAGE
+# variable in .env: images-load.sh does that on the offline server (a digest cannot be kept
+# through "docker save"), and you can do it to point at an internal registry.
+# OPT_*_IMAGE = services that are off by default (profiles); images-save.sh skips them.
+
+x-control-plane: &cp
+  image: ${CONTROL_PLANE_IMAGE:-ghcr.io/entire-vc/evc-team-relay/control-plane:1.13.11@sha256:3d04095a5e1ff69ab46c06696fca25d8adab8bc366cb50d4a8ff096cb0b9ed80}
+  build: !reset null   # never build from source by accident
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:16.16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084}
+
+  # Same pins as upstream, repeated so that images-save.sh finds them here.
+  minio:
+    image: ${MINIO_IMAGE:-pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372}
+  minio-init:
+    image: ${MC_IMAGE:-pgsty/mc:RELEASE.2026-09-16T00-00-00Z@sha256:cfc83108c3abb371f8fb84d99c1fdc88f8c237e022409b0081fb7c0a3be634dd}
+
+  # Upstream's nightly dump of the accounts database (NOT the notes). Kept because the kit's
+  # backup scripts use its tools (pg_dump, mc, upstream restore.sh). Upstream publishes no image
+  # for it: images-save.sh builds it once on the connected machine.
+  postgres-backup:
+    image: ${BACKUP_IMAGE:-soc-relay/postgres-backup:1.13.11}
+    environment:
+      BACKUP_S3_ENABLED: "false"
+      OFFSITE_S3_ENABLED: "false"   # no off-site copy
+
+  control-plane-migrate:
+    <<: *cp
+  control-plane:
+    <<: *cp
+    environment:
+      # Web access only from the site's own address (vendor default: https://cp.tr.entire.vc).
+      CORS_ALLOWED_ORIGINS: https://cp.${DOMAIN_BASE}
+      # Believe X-Forwarded-For only from Caddy (upstream default: every private range).
+      # Without this, anyone on the internal network can fake their address and dodge the sign-in limit.
+      TRUSTED_PROXY_CIDRS: ${KIT_CADDY_IP}/32
+      # Off, whatever .env says.
+      BILLING_ENABLED: "false"
+      EMAIL_ENABLED: "false"
+      LIFECYCLE_ENABLED: "false"
+      ARGUS_ENABLED: "false"
+      WEB_PUBLISH_DOMAIN: ""        # empty = web publishing off
+      LISTMONK_URL: ""
+  webhook-worker:
+    <<: *cp
+
+  # Mailing: off. Start with "--profile mail" only if you add an internal SMTP server.
+  email-worker:
+    <<: *cp
+    profiles: ["mail"]
+  listmonk-sync-worker:
+    <<: *cp
+    profiles: ["mail"]
+  lifecycle-worker:
+    <<: *cp
+    profiles: ["mail"]
+
+  relay-server:
+    image: ${RELAY_SERVER_IMAGE:-ghcr.io/entire-vc/evc-team-relay/relay-server:1.13.11@sha256:14776659274422f5318a52fc75c5ba35a090d48989fea052810a0e7a23ac7d6b}
+    build: !reset null
+
+  # Web publishing: off.
+  web-publish:
+    image: ${OPT_WEB_PUBLISH_IMAGE:-ghcr.io/entire-vc/evc-team-relay/web-publish:1.13.11@sha256:e2bcecbb75139e3d97bcbcf10592a01d2dc15eb453acdff98289b0a770433aeb}
+    build: !reset null
+    profiles: ["publishing"]
+
+  # Monitoring: off by default (upstream uses "latest" for both). "--profile monitoring" starts them.
+  prometheus:
+    image: ${OPT_PROMETHEUS_IMAGE:-prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c}
+    profiles: ["monitoring"]
+  grafana:
+    image: ${OPT_GRAFANA_IMAGE:-grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7}
+    profiles: ["monitoring"]
+
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7}
+    depends_on: !override   # upstream also waits for grafana and web-publish, which are off
+      - control-plane
+      - relay-server
+    volumes:
+      # Upstream Caddyfile with your own certificate in every site (written by gen-env.sh): no public ACME.
+      - ./Caddyfile.internal:/etc/caddy/Caddyfile:ro
+      - ./certs:/certs:ro
+      - ./caddy-extra:/etc/caddy/extra:ro
+    networks:
+      default:
+        ipv4_address: ${KIT_CADDY_IP}   # fixed, so the control plane can trust exactly this proxy
+
+  # ---------------------------------------------------------------------------------------------
+  # Sign-in options B (internal directory over LDAP) and C (Microsoft Entra): Casdoor.
+  # NOT TESTED by the kit. Option A (Team Relay accounts with two-factor) needs none of this.
+  # To use it:
+  #   1. Uncomment the service below, add OPT_CASDOOR_IMAGE to the image tarball
+  #      (images-save.sh --all), and create its database:
+  #        ./dc.sh exec postgres psql -U relay -c 'CREATE DATABASE casdoor'
+  #   2. Copy casdoor.caddy.example to <infra>/caddy-extra/casdoor.caddy, add sso.<hostname>
+  #      to the certificate and to DNS, then: ./dc.sh up -d casdoor && ./dc.sh restart caddy
+  #   3. In Casdoor (https://sso.<hostname>, change the built-in admin password first):
+  #      B: Organizations > your organization > LDAPs: add your directory, then sync users.
+  #      C: Providers > add an OAuth provider of type "AzureAD" with the tenant, client id and
+  #         secret of an Entra app registration. Sign-in then needs internet access to
+  #         login.microsoftonline.com: open exactly that in egress.nft.
+  #      Add an Application with redirect URL https://cp.<hostname>/v1/auth/oauth/casdoor/callback
+  #      (check the exact path on your server under https://cp.<hostname>/docs).
+  #   4. Uncomment the OAUTH_* lines at the end of .env, fill in the client id and secret
+  #      from the Casdoor application, then: ./dc.sh up -d control-plane
+  #   Keep one local administrator (option A) for days when Casdoor is down. Disable leavers in
+  #   Team Relay too: losing a group in the directory does not remove access or the admin right.
+  #
+  # casdoor:
+  #   image: ${OPT_CASDOOR_IMAGE:-casbin/casdoor:v4.38.0@sha256:7c7113de5b67a69cdb3cd2986219eb7fa603678ef52d0dc85818759395cf3720}
+  #   environment:
+  #     driverName: postgres
+  #     dataSourceName: "user=${POSTGRES_USER} password=${POSTGRES_PASSWORD} host=postgres port=5432 sslmode=disable dbname=casdoor"
+  #     origin: https://sso.${DOMAIN_BASE}
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #   restart: unless-stopped
+  # ---------------------------------------------------------------------------------------------
+
+networks:
+  default:
+    driver_opts:
+      com.docker.network.bridge.name: ${KIT_BRIDGE:-br-socrelay}   # fixed name, used by egress.nft
+    ipam:
+      config:
+        - subnet: ${KIT_SUBNET}
+          ip_range: ${KIT_IP_RANGE}   # other containers get addresses here, so Caddy's stays free

@@ -1,0 +1,9 @@
+[Unit]
+Description=SOC shared vault: live copy to the second host
+
+[Timer]
+OnCalendar=*:0/5
+Persistent=false
+
+[Install]
+WantedBy=timers.target

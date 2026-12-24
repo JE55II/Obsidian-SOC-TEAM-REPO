@@ -1,0 +1,8 @@
+[Unit]
+Description=SOC shared vault: live copy to the second host
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/soc-relay/server-kit/backup-live.sh

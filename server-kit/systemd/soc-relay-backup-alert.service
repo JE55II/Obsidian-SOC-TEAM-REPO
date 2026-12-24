@@ -1,0 +1,8 @@
+[Unit]
+Description=SOC shared vault: missing-backup alert
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/soc-relay/server-kit/backup-alert.sh

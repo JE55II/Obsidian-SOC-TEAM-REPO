@@ -7,6 +7,7 @@ A shared Obsidian knowledge base for a SOC team: self-hosted, on Linux, with liv
 | `shared-folder/` | The notes the team shares: customer folders and sheets, tickets, known positives, playbooks, handover, on-call. Core Obsidian only, no community plugin, no code. Open `Start here.md` | Every analyst, through the sync server |
 | `workstation-vault/` | The local vault each analyst installs: reviewed plugins, settings and templates, with file hashes to verify. See `workstation-vault/Docs/Shared-use.md` | Every analyst, from a reviewed release of this repository |
 | `plugin/` | Patch set and build script for the Team Relay Sync plugin: vendor servers removed, your server preset, web publishing and agent keys hidden. See `plugin/README.md` | Whoever builds the internal plugin release |
+| `server-kit/` | Debian setup for the EVC Team Relay sync server: pinned images, generated secrets, internal certificate, egress block, cold and live backups with a restore test, member script. See `server-kit/README.md` | Whoever runs the server |
 | `tools/check_vault.py` | Self-check of `shared-folder/`: ticket properties, verdicts, known-match rule, due times, duplicate numbers | Whoever changes the shared content |
 
 ## How the parts fit

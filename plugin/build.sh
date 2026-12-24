@@ -8,6 +8,9 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/UPSTREAM"   # repo, tag, commit
+for tool in git npm npx sha256sum; do
+	command -v "$tool" >/dev/null || { echo "$tool is needed and was not found (Node.js brings npm and npx)" >&2; exit 2; }
+done
 placeholder="https://relay.soc.example"
 server=${1:-$placeholder}
 

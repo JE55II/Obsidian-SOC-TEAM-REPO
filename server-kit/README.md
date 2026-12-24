@@ -175,7 +175,9 @@ If `gen-env.sh` stops with "upstream's Caddyfile changed shape", upstream change
 
 ## What was tested, and what was not
 
-Tested on 2026-12-24 in a Linux container with Docker 29.10 and Compose 5.8, real Postgres, MinIO and Caddy images, fake data:
+Tested on 2026-12-24, in two runs, in a Linux container (Ubuntu 24.04) with Docker 29.10 and Compose 5.8, real Postgres, MinIO and Caddy images, fake data. The control-plane and relay-server images were built from the same source tag (`v1.13.11`), because the published ones could not be downloaded there (see "Not tested").
+
+First run:
 
 - Stack started with the kit and a test authority. HTTPS answered on both names, plain HTTP redirected, no public certificate request in the web server log. Web access accepted from the site's own address only.
 - 35 fake users, one fake customer folder. `add-members.sh` added 32 members, waited once when the server said to slow down, reported a missing account and a non-owner's refusal.
@@ -183,14 +185,22 @@ Tested on 2026-12-24 in a Linux container with Docker 29.10 and Compose 5.8, rea
 - `restore-test.sh` passed on a good backup, and failed as it should on a damaged file and on a backup without the note storage.
 - `gen-env.sh` refused to overwrite, and its check failed on upstream's sample values. Backup pruning, the failure log line, the alert (fresh and stale), two-factor setup and sign-in.
 - `egress.nft` loaded: a container could not reach a simulated outside host, could with the table removed or the host listed, and a remote client still signed in. The audit log showed the remote client's real address, and a faked `X-Forwarded-For` header was ignored.
-- `shellcheck` on every script: clean.
+
+Second run, a retest with the kit installed at `/opt/soc-relay` as in "Install":
+
+- **Core check, again from nothing.** `gen-env.sh`, test authority, start: every service healthy. HTTPS answered on both names, plain HTTP redirected. A fake user and a fake ticket note in a fake customer folder, `backup-cold.sh`, then database volume, note storage, settings, keys and certificate deleted, then `restore.sh`: the note came back identical (same SHA-256). `restore-test.sh` passed.
+- **`backup-live.sh` end to end.** `rsync` 3.2.8 over SSH to a plain account (`socbackup`, throwaway key) behind an SSH server on the same machine. A second note, written after the cold backup, was in the live copy. Everything was deleted again, then `restore.sh` from the live folder: both notes came back identical (same SHA-256). `backup-alert.sh` said fresh after the copy, failed with its `ALERT` line once the last copy was 30 minutes old, and said fresh again after the next copy.
+- **One fault found and fixed.** After a restore from the live folder, the settings, keys and certificate belonged to the backup account instead of root. `restore.sh` now gives them to root (one option on its copy command). The restore was repeated with the fix: every file belongs to root, notes identical.
+- **`images-save.sh` / `images-load.sh` with all seven images of the default setup.** Four were downloaded again by their pinned digests (Postgres, MinIO, its client, Caddy). The backup image was the built one. The two built images were served from a local test registry in place of `ghcr.io`. All seven were saved, removed from Docker, checked and loaded: the image ids matched `images.list`, `.env` got seven entries, and the stack started from the loaded images with the note intact. A changed `images.list` was refused.
+- **systemd units.** `systemd-analyze verify` (systemd 255) was clean on all nine with the kit at `/opt/soc-relay/server-kit`, and it did report a script name that was changed on purpose. The four timer schedules parse. Every script and unit name used in the units and in this README exists in the kit. The four backup and restore-test commands also ran the way systemd starts them (empty environment, settings in `/etc/soc-relay/backup.conf`): all passed.
+- `shellcheck` 0.12: clean on the 13 scripts. `common.sh` has no first line that names its shell, so it was checked with `--shell=bash`: clean. `docker compose config` with the override: valid, also with each optional profile. It shows nine services, the pinned images, and only ports 80 and 443 published. `nft -c` accepts `egress.nft`.
 
 Not tested:
 
-- **The published control-plane and relay-server images.** Their download was blocked in the test container, so both were built from the same source tag (`v1.13.11`). Their digests were read from the registry. The upstream backup image was built on a Debian base there instead of Alpine. Run the first-start checklist and `restore-test.sh` on the real images before the pilot.
-- `backup-live.sh` end to end: `rsync` was not available. Its snapshot step is the same as the cold backup's, and restoring from a folder with that layout passed.
-- `images-save.sh` / `images-load.sh` with all seven images: five were saved, removed, checked and loaded.
-- systemd units: checked with `systemd-analyze` only. Casdoor, the monitoring profile, a real Debian host, real Obsidian clients.
+- **The published control-plane and relay-server images.** Tried again in the second run. `ghcr.io` answered and the two pinned digests are what the `1.13.11` tags point to today. The image layers come from another host, `pkg-containers.githubusercontent.com`, and the test container's network refuses that host (`403 Forbidden`). So both images stayed built from source. The built relay image has no `curl`, so its health probe was replaced for the tests. The upstream backup image was built on a Debian base there instead of Alpine. Run the first-start checklist and `restore-test.sh` on the real images before the pilot.
+- A real second host: the live copy and the restore from it ran on one machine.
+- The units under a running systemd (timers firing, the egress block at boot): the test container does not run systemd.
+- Casdoor, the monitoring profile (only its configuration was checked), a real Debian host, real Obsidian clients.
 
 ## Files
 

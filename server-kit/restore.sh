@@ -21,7 +21,7 @@ lock
 R=$INFRA_DIR/data/backups/kit-restore
 rm -rf "$R" && mkdir -p "$R"
 if [ -d "$src" ]; then
-  cp -a "$src"/. "$R"/
+  cp -a --no-preserve=ownership "$src"/. "$R"/   # a live copy belongs to the backup account there
 else
   age -d -i "$AGE_IDENTITY" "$src" | tar -x -C "$R"
 fi

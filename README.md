@@ -1,0 +1,1 @@
+# Obsidian-SOC-TEAM-REPO

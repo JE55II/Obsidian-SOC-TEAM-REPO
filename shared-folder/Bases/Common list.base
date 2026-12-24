@@ -1,0 +1,18 @@
+filters:
+  and:
+    - 'type == "known positive"'
+    - '!file.inFolder("Obsidian-Templates")'
+views:
+  - type: table
+    name: Common list
+    order:
+      - verdict
+      - note.Alert name
+      - indicators
+      - client
+      - ticket
+      - date
+      - file.name
+    sort:
+      - property: date
+        direction: DESC

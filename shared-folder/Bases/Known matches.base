@@ -1,0 +1,57 @@
+filters:
+  and:
+    - 'type == "ticket" || type == "known positive"'
+    - 'type == "ticket" || ticket != this.ticket'
+    - '!file.inFolder("Obsidian-Templates")'
+    - 'file.path != this.file.path'
+    - 'formula.same_title || formula.shared_indicators.length > 0'
+formulas:
+  same_title: 'if(note["Alert name"] && this["Alert name"], note["Alert name"].toString().lower().trim() == this["Alert name"].toString().lower().trim(), false)'
+  shared_indicators: 'if(indicators && this.indicators, list(indicators).filter(("|" + list(this.indicators).join("|") + "|").lower().replace("[.]", ".").replace("hxxp", "http").replace(" ", "").contains("|" + value.toString().lower().replace("[.]", ".").replace("hxxp", "http").replace(" ", "") + "|")), [])'
+  known_by: 'if(formula.same_title, if(formula.shared_indicators.length > 0, "Title and indicator", "Title"), "Indicator")'
+  known_as: 'if(verdict == "True positive", "🔴 True positive", if(verdict == "False positive", "🟢 False positive", "⚪ TBD"))'
+properties:
+  file.name:
+    displayName: Ticket
+  formula.known_as:
+    displayName: Known as
+  formula.known_by:
+    displayName: Known by
+  formula.shared_indicators:
+    displayName: Same indicators
+views:
+  - type: table
+    name: Already decided
+    filters:
+      or:
+        - 'verdict == "True positive"'
+        - 'verdict == "False positive"'
+    order:
+      - formula.known_as
+      - formula.known_by
+      - file.name
+      - note.Alert name
+      - formula.shared_indicators
+      - client
+      - date
+    sort:
+      - property: date
+        direction: DESC
+  - type: table
+    name: Still open
+    filters:
+      and:
+        - 'verdict != "True positive"'
+        - 'verdict != "False positive"'
+    order:
+      - formula.known_as
+      - formula.known_by
+      - file.name
+      - note.Alert name
+      - formula.shared_indicators
+      - client
+      - analyst
+      - date
+    sort:
+      - property: date
+        direction: DESC

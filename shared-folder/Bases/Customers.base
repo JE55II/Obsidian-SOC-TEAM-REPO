@@ -1,0 +1,17 @@
+filters:
+  and:
+    - 'type == "customer"'
+    - '!file.inFolder("Obsidian-Templates")'
+views:
+  - type: table
+    name: Customers
+    order:
+      - file.name
+      - client
+      - criticality
+      - team_lead
+      - support_hours
+      - reviewed
+    sort:
+      - property: client
+        direction: ASC

@@ -1,0 +1,282 @@
+filters:
+  and:
+    - 'type == "ticket"'
+    - '!file.inFolder("Obsidian-Templates")'
+formulas:
+  # Response time allowed per severity. EXAMPLE VALUES, change the hours here only:
+  # critical 1h, high 4h, medium 8h, anything else (low) 24h.
+  due: 'if(note.date, if(severity == "critical", date(note.date) + "1h", if(severity == "high", date(note.date) + "4h", if(severity == "medium", date(note.date) + "8h", date(note.date) + "24h"))), "")'
+  overdue: 'if(formula.due, status != "closed" && formula.due < now(), false)'
+  due_state: 'if(status == "closed", "✅ Closed", if(formula.overdue, "🔴 Overdue", "🟢 In time"))'
+properties:
+  file.name:
+    displayName: Ticket
+  formula.due:
+    displayName: Response due
+  formula.due_state:
+    displayName: Due / overdue
+views:
+  - type: table
+    name: All tickets
+    order:
+      - file.name
+      - date
+      - client
+      - note.Alert name
+      - severity
+      - status
+      - analyst
+      - verdict
+      - formula.due_state
+      - formula.due
+      - indicators
+    sort:
+      - property: date
+        direction: DESC
+  - type: table
+    name: To decide
+    filters:
+      and:
+        - 'verdict != "True positive"'
+        - 'verdict != "False positive"'
+    order:
+      - file.name
+      - date
+      - client
+      - note.Alert name
+      - severity
+      - status
+      - analyst
+      - verdict
+      - indicators
+    sort:
+      - property: date
+        direction: DESC
+  - type: table
+    name: Known positives
+    filters:
+      and:
+        - 'verdict == "True positive" || verdict == "False positive"'
+    groupBy:
+      property: note.Alert name
+      direction: ASC
+    order:
+      - file.name
+      - date
+      - client
+      - note.Alert name
+      - severity
+      - status
+      - analyst
+      - verdict
+      - indicators
+    sort:
+      - property: date
+        direction: DESC
+  - type: kanban
+    name: Set the verdict
+    groupBy:
+      property: note.verdict
+      direction: ASC
+    groupOrder:
+      - TBD
+      - True positive
+      - False positive
+    order:
+      - file.name
+      - note.Alert name
+      - client
+      - analyst
+    sort:
+      - property: date
+        direction: DESC
+  - type: table
+    name: This customer
+    filters:
+      and:
+        - 'client == this.client'
+    order:
+      - file.name
+      - date
+      - client
+      - note.Alert name
+      - severity
+      - status
+      - analyst
+      - verdict
+      - indicators
+    sort:
+      - property: date
+        direction: DESC
+  - type: table
+    name: To add to the common list
+    filters:
+      and:
+        - 'verdict == "True positive" || verdict == "False positive"'
+        - 'in_common_list != true'
+    order:
+      - file.name
+      - date
+      - client
+      - note.Alert name
+      - verdict
+      - indicators
+      - in_common_list
+    sort:
+      - property: date
+        direction: DESC
+  - type: table
+    name: Wrong verdict spelling
+    filters:
+      and:
+        - 'verdict != "TBD"'
+        - 'verdict != "True positive"'
+        - 'verdict != "False positive"'
+    order:
+      - file.name
+      - date
+      - client
+      - note.Alert name
+      - severity
+      - status
+      - analyst
+      - verdict
+      - indicators
+    sort:
+      - property: date
+        direction: DESC
+  - type: table
+    name: Open tickets
+    filters:
+      and:
+        - 'status != "closed"'
+    order:
+      - file.name
+      - date
+      - client
+      - note.Alert name
+      - severity
+      - status
+      - analyst
+      - verdict
+      - formula.due_state
+      - formula.due
+    sort:
+      - property: formula.due
+        direction: ASC
+  - type: table
+    name: Overdue
+    filters:
+      and:
+        - 'status != "closed"'
+        - 'formula.overdue'
+    order:
+      - file.name
+      - date
+      - client
+      - note.Alert name
+      - severity
+      - status
+      - analyst
+      - verdict
+      - formula.due_state
+      - formula.due
+    sort:
+      - property: formula.due
+        direction: ASC
+  - type: table
+    name: By analyst
+    filters:
+      and:
+        - 'status != "closed"'
+    groupBy:
+      property: analyst
+      direction: ASC
+    order:
+      - file.name
+      - date
+      - client
+      - note.Alert name
+      - severity
+      - status
+      - analyst
+      - verdict
+      - formula.due_state
+      - formula.due
+    sort:
+      - property: formula.due
+        direction: ASC
+  - type: table
+    name: My tickets
+    filters:
+      and:
+        - 'status != "closed"'
+        - 'analyst == this.analyst'
+    order:
+      - file.name
+      - date
+      - client
+      - note.Alert name
+      - severity
+      - status
+      - analyst
+      - verdict
+      - formula.due_state
+      - formula.due
+    sort:
+      - property: formula.due
+        direction: ASC
+  - type: table
+    name: Same ticket number
+    filters:
+      and:
+        - 'ticket == this.ticket'
+        - 'file.path != this.file.path'
+    order:
+      - file.name
+      - file.folder
+      - date
+      - client
+      - analyst
+      - status
+    sort:
+      - property: date
+        direction: DESC
+  - type: table
+    name: Linked to this note
+    filters:
+      and:
+        - 'file.hasLink(this.file)'
+    order:
+      - file.name
+      - date
+      - client
+      - note.Alert name
+      - severity
+      - status
+      - analyst
+      - verdict
+      - formula.due_state
+      - formula.due
+    sort:
+      - property: date
+        direction: DESC
+  - type: table
+    name: On-call tickets
+    filters:
+      and:
+        - 'file.hasTag("on_call")'
+    order:
+      - file.name
+      - date
+      - client
+      - note.Alert name
+      - severity
+      - status
+      - analyst
+      - verdict
+      - formula.due_state
+      - formula.due
+    sort:
+      - property: date
+        direction: DESC

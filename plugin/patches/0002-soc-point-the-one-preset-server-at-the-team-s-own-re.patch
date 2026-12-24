@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SOC build <soc-build@localhost>
+Date: Thu, 24 Dec 2026 13:54:12 +0000
+Subject: [PATCH 2/6] soc: point the one preset server at the team's own relay
+
+Replace cp.tr.entire.vc with the placeholder https://relay.soc.example,
+which build.sh rewrites to the real address. The server stays editable
+and deletable in the settings exactly as upstream handles any server.
+
+diff --git a/__tests__/migrateRelayOnPremSettings.test.ts b/__tests__/migrateRelayOnPremSettings.test.ts
+index 90f0232..f0949d4 100644
+--- a/__tests__/migrateRelayOnPremSettings.test.ts
++++ b/__tests__/migrateRelayOnPremSettings.test.ts
+@@ -53,6 +53,12 @@ describe("migrateRelayOnPremSettings — fresh install", () => {
+ 		expect(result.settings.defaultServerId).toBe(EVC_SERVER_ID);
+ 	});
+ 
++	test("no vendor server is preset", () => {
++		const urls = migrateRelayOnPremSettings(undefined).settings.servers.map((s) => s.controlPlaneUrl);
++		expect(urls).toEqual([EVC_CP_URL]);
++		expect(urls.join()).not.toMatch(/entire\.vc|teamrelay\.ru/);
++	});
++
+ 	test("a deleted preset server is re-added on the next load", () => {
+ 		const result = migrateRelayOnPremSettings({ enabled: true, servers: [] });
+ 		expect(result.settings.servers.map((s) => s.controlPlaneUrl)).toEqual([EVC_CP_URL]);
+diff --git a/src/RelayOnPremConfig.ts b/src/RelayOnPremConfig.ts
+index bfe4a12..9c14284 100644
+--- a/src/RelayOnPremConfig.ts
++++ b/src/RelayOnPremConfig.ts
+@@ -5,9 +5,9 @@
+  * Supports multiple servers with independent authentication
+  */
+ 
+-/** Well-known EVC Team Relay server */
++/** The one preset server. build.sh replaces this URL with the team's own. */
+ export const EVC_SERVER_ID = "evc-team-relay";
+-export const EVC_CP_URL = "https://cp.tr.entire.vc";
++export const EVC_CP_URL = "https://relay.soc.example";
+ 
+ /** No longer shipped; the id is kept so saved settings and tests still resolve. */
+ export const TR_RU_SERVER_ID = "teamrelay-ru";
+@@ -150,7 +150,7 @@ export const DEFAULT_RELAY_ONPREM_SETTINGS: RelayOnPremSettings = {
+ 	servers: [
+ 		{
+ 			id: EVC_SERVER_ID,
+-			name: "EVC Team Relay",
++			name: "SOC Team Relay",
+ 			controlPlaneUrl: EVC_CP_URL,
+ 			isValidated: false,
+ 		},
+@@ -254,7 +254,7 @@ export function migrateRelayOnPremSettings(
+ 				// No EVC server at all — prepend it
+ 				servers.unshift({
+ 					id: EVC_SERVER_ID,
+-					name: "EVC Team Relay",
++					name: "SOC Team Relay",
+ 					controlPlaneUrl: EVC_CP_URL,
+ 					isValidated: false,
+ 				});

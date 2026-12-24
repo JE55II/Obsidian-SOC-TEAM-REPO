@@ -1,0 +1,38 @@
+#!/usr/sbin/nft -f
+# Egress block for the Team Relay containers (Debian, nftables).
+# Containers on the Team Relay bridge may answer their clients and talk to each other, to the
+# internal networks and to the backup host. Every other outgoing connection is dropped and
+# logged, so a missed setting cannot send anything outside.
+#
+# Install:  cp egress.nft /etc/soc-relay/egress.nft   (edit the two lists below)
+#           systemctl enable --now soc-relay-egress.service
+# Do NOT put it in /etc/nftables.conf: that file starts with "flush ruleset", which also wipes
+# the rules Docker made. This file only ever touches its own table.
+#
+# Test, after loading (pick an address OUTSIDE the lists that the server itself can reach):
+#   curl -m 5 -sI http://<outside address>                                  from the host: answers
+#   ./dc.sh exec postgres-backup curl -m 5 -sI http://<outside address>     from a container: must time out
+#   nft list table inet soc_relay_egress                                    the drop counter went up
+#   journalctl -k | grep soc-relay-egress-drop                              one line per dropped try
+# and that a container still reaches an internal address the same way.
+
+define INTERNAL_NETS = { 10.0.0.0/8 }      # EDIT: your internal networks (directory, SIEM, ...)
+define BACKUP_HOST   = { 10.0.50.20 }      # EDIT: the second host
+# Bridge names set in docker-compose.override.yml (the second one is the restore test's).
+define RELAY_BRIDGES = { "br-socrelay", "br-socrelayt" }
+
+table inet soc_relay_egress
+delete table inet soc_relay_egress
+table inet soc_relay_egress {
+  chain forward {
+    # Before Docker's own chains. An accept here does not open anything Docker blocks.
+    type filter hook forward priority filter - 10; policy accept;
+    iifname != $RELAY_BRIDGES accept
+    ct state established,related accept      # answers to clients that connected to ports 80/443
+    oifname $RELAY_BRIDGES accept            # container to container
+    ip daddr $INTERNAL_NETS accept
+    ip daddr $BACKUP_HOST accept
+    limit rate 10/minute log prefix "soc-relay-egress-drop: "
+    counter drop                             # everything else, IPv6 included
+  }
+}

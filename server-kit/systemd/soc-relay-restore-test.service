@@ -1,0 +1,8 @@
+[Unit]
+Description=SOC shared vault: weekly restore test (run where the age private key is)
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/soc-relay/server-kit/restore-test.sh

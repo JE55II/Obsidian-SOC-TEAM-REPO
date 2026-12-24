@@ -1,0 +1,179 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SOC build <soc-build@localhost>
+Date: Thu, 24 Dec 2026 13:54:12 +0000
+Subject: [PATCH 1/6] soc: drop the second vendor preset and the delete
+ protection
+
+Remove the Team Relay RU preset (cp.teamrelay.ru) and empty
+WELL_KNOWN_SERVER_IDS, so no server is marked as not removable.
+Tests that asserted two presets or the protection now assert one
+preset and no protection; a new test shows a deleted preset is
+re-added on load by the existing migration.
+
+diff --git a/__tests__/RelayOnPremConfig.test.ts b/__tests__/RelayOnPremConfig.test.ts
+index f67a81d..867b276 100644
+--- a/__tests__/RelayOnPremConfig.test.ts
++++ b/__tests__/RelayOnPremConfig.test.ts
+@@ -213,19 +213,12 @@ describe("serverCompatMessage", () => {
+ });
+ 
+ describe("crossServerAccountNote", () => {
+-	test("returns the pairing when both shipped instances are present", () => {
++	test("SOC build: no pairing note, since no two instances are shipped", () => {
+ 		const evc = makeServer({ id: EVC_SERVER_ID, name: "EVC Team Relay" });
+ 		const ru = makeServer({ id: TR_RU_SERVER_ID, name: "Team Relay RU" });
+ 
+-		expect(crossServerAccountNote([evc, ru], EVC_SERVER_ID)).toEqual({
+-			thisServer: "EVC Team Relay",
+-			otherServer: "Team Relay RU",
+-		});
+-		// Symmetric on the other server too.
+-		expect(crossServerAccountNote([evc, ru], TR_RU_SERVER_ID)).toEqual({
+-			thisServer: "Team Relay RU",
+-			otherServer: "EVC Team Relay",
+-		});
++		expect(crossServerAccountNote([evc, ru], EVC_SERVER_ID)).toBeUndefined();
++		expect(crossServerAccountNote([evc, ru], TR_RU_SERVER_ID)).toBeUndefined();
+ 	});
+ 
+ 	test("negative control: a user-added server never gets the note, even alongside both shipped instances", () => {
+diff --git a/__tests__/migrateRelayOnPremSettings.test.ts b/__tests__/migrateRelayOnPremSettings.test.ts
+index 69f7e90..90f0232 100644
+--- a/__tests__/migrateRelayOnPremSettings.test.ts
++++ b/__tests__/migrateRelayOnPremSettings.test.ts
+@@ -5,7 +5,6 @@ import {
+ 	EVC_SERVER_ID,
+ 	EVC_CP_URL,
+ 	TR_RU_SERVER_ID,
+-	TR_RU_CP_URL,
+ } from "../src/RelayOnPremConfig";
+ import type { RelayOnPremServer, RelayOnPremSettings } from "../src/RelayOnPremConfig";
+ 
+@@ -38,16 +37,15 @@ function makeSettings(
+ }
+ 
+ describe("migrateRelayOnPremSettings — fresh install", () => {
+-	test("undefined settings (no data.json) get BOTH default servers", () => {
++	test("undefined settings (no data.json) get the one preset server", () => {
+ 		const result = migrateRelayOnPremSettings(undefined);
+ 		expect(result.changed).toBe(true);
+-		expect(result.settings.servers).toHaveLength(2);
+-		expect(result.settings.servers.map((s) => s.id)).toEqual([EVC_SERVER_ID, TR_RU_SERVER_ID]);
++		expect(result.settings.servers.map((s) => s.id)).toEqual([EVC_SERVER_ID]);
+ 	});
+ 
+-	test("null settings get BOTH default servers", () => {
++	test("null settings get the one preset server", () => {
+ 		const result = migrateRelayOnPremSettings(null);
+-		expect(result.settings.servers).toHaveLength(2);
++		expect(result.settings.servers).toHaveLength(1);
+ 	});
+ 
+ 	test("defaultServerId stays on the EVC server, not the new RU one", () => {
+@@ -55,13 +53,9 @@ describe("migrateRelayOnPremSettings — fresh install", () => {
+ 		expect(result.settings.defaultServerId).toBe(EVC_SERVER_ID);
+ 	});
+ 
+-	test("the RU server has the expected id/name/url", () => {
+-		const result = migrateRelayOnPremSettings(undefined);
+-		const ru = result.settings.servers.find((s) => s.id === TR_RU_SERVER_ID);
+-		expect(ru).toBeDefined();
+-		expect(ru?.name).toBe("Team Relay RU");
+-		expect(ru?.controlPlaneUrl).toBe(TR_RU_CP_URL);
+-		expect(ru?.isValidated).toBe(false);
++	test("a deleted preset server is re-added on the next load", () => {
++		const result = migrateRelayOnPremSettings({ enabled: true, servers: [] });
++		expect(result.settings.servers.map((s) => s.controlPlaneUrl)).toEqual([EVC_CP_URL]);
+ 	});
+ 
+ 	test("matches DEFAULT_RELAY_ONPREM_SETTINGS exactly", () => {
+diff --git a/__tests__/serverListStableActions.test.ts b/__tests__/serverListStableActions.test.ts
+index d2b094e..5bb95db 100644
+--- a/__tests__/serverListStableActions.test.ts
++++ b/__tests__/serverListStableActions.test.ts
+@@ -3,7 +3,9 @@ import path from "node:path";
+ import type { Component as SvelteComponentType } from "svelte";
+ import { getLanguage, Platform } from "obsidian";
+ import type { RelayOnPremServer } from "../src/RelayOnPremConfig";
+-import { EVC_CP_URL, EVC_SERVER_ID, TR_RU_CP_URL, TR_RU_SERVER_ID } from "../src/RelayOnPremConfig";
++import { EVC_CP_URL, EVC_SERVER_ID, TR_RU_SERVER_ID } from "../src/RelayOnPremConfig";
++
++const TR_RU_CP_URL = "https://second.example";
+ import { ServerInfoCache } from "../src/serverInfoCache";
+ import { loadSvelteComponent } from "../scripts/test/svelteDOM.cjs";
+ import { testGlobal } from "./mocks/testGlobal";
+diff --git a/__tests__/wellKnownServersNotDeletable.test.ts b/__tests__/wellKnownServersNotDeletable.test.ts
+index 8ff1353..a10773b 100644
+--- a/__tests__/wellKnownServersNotDeletable.test.ts
++++ b/__tests__/wellKnownServersNotDeletable.test.ts
+@@ -20,9 +20,9 @@ import {
+ } from "../src/RelayOnPremConfig";
+ 
+ describe("delete guard", () => {
+-	test("both shipped instances are protected", () => {
+-		expect(isWellKnownServer(EVC_SERVER_ID)).toBe(true);
+-		expect(isWellKnownServer(TR_RU_SERVER_ID)).toBe(true);
++	test("SOC build: no server is protected, not even the former vendor ids", () => {
++		expect(isWellKnownServer(EVC_SERVER_ID)).toBe(false);
++		expect(isWellKnownServer(TR_RU_SERVER_ID)).toBe(false);
+ 	});
+ 
+ 	test("a server the user added stays deletable", () => {
+@@ -30,15 +30,13 @@ describe("delete guard", () => {
+ 		expect(isWellKnownServer("")).toBe(false);
+ 	});
+ 
+-	test("every server we ship by default is protected", () => {
++	test("the preset server is deletable too", () => {
+ 		for (const server of DEFAULT_RELAY_ONPREM_SETTINGS.servers) {
+-			expect(isWellKnownServer(server.id)).toBe(true);
++			expect(isWellKnownServer(server.id)).toBe(false);
+ 		}
+ 	});
+ 
+-	test("the protected list has no duplicates and covers exactly the shipped set", () => {
+-		const shipped = DEFAULT_RELAY_ONPREM_SETTINGS.servers.map((s) => s.id).sort();
+-		expect([...WELL_KNOWN_SERVER_IDS].sort()).toEqual(shipped);
+-		expect(new Set(WELL_KNOWN_SERVER_IDS).size).toBe(WELL_KNOWN_SERVER_IDS.length);
++	test("the protected list is empty", () => {
++		expect(WELL_KNOWN_SERVER_IDS).toEqual([]);
+ 	});
+ });
+diff --git a/src/RelayOnPremConfig.ts b/src/RelayOnPremConfig.ts
+index 7cb2848..bfe4a12 100644
+--- a/src/RelayOnPremConfig.ts
++++ b/src/RelayOnPremConfig.ts
+@@ -9,9 +9,8 @@
+ export const EVC_SERVER_ID = "evc-team-relay";
+ export const EVC_CP_URL = "https://cp.tr.entire.vc";
+ 
+-/** Well-known Team Relay RU server (partner instance) */
++/** No longer shipped; the id is kept so saved settings and tests still resolve. */
+ export const TR_RU_SERVER_ID = "teamrelay-ru";
+-export const TR_RU_CP_URL = "https://cp.teamrelay.ru";
+ 
+ /**
+  * The instances we ship. Neither may be deleted: DEFAULT_RELAY_ONPREM_SETTINGS
+@@ -23,7 +22,8 @@ export const TR_RU_CP_URL = "https://cp.teamrelay.ru";
+  * protecting those would turn the plugin into a trap for anyone running their
+  * own relay.
+  */
+-export const WELL_KNOWN_SERVER_IDS: readonly string[] = [EVC_SERVER_ID, TR_RU_SERVER_ID];
++// SOC build: no server is protected from deletion (the preset is re-added on load).
++export const WELL_KNOWN_SERVER_IDS: readonly string[] = [];
+ 
+ export function isWellKnownServer(id: string): boolean {
+ 	return WELL_KNOWN_SERVER_IDS.includes(id);
+@@ -154,12 +154,6 @@ export const DEFAULT_RELAY_ONPREM_SETTINGS: RelayOnPremSettings = {
+ 			controlPlaneUrl: EVC_CP_URL,
+ 			isValidated: false,
+ 		},
+-		{
+-			id: TR_RU_SERVER_ID,
+-			name: "Team Relay RU",
+-			controlPlaneUrl: TR_RU_CP_URL,
+-			isValidated: false,
+-		},
+ 	],
+ 	// The second server is for NEW installs
+ 	// only — this default only applies via the `!oldSettings` branch of

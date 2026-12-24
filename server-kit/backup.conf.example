@@ -1,0 +1,21 @@
+# Copy to /etc/soc-relay/backup.conf (root, 0600). Read by the backup and restore scripts.
+
+# Cold backup: where the encrypted nightly archives go. Use a disk or share that is disconnected
+# or write-protected after the copy (see README), not the data disk of the server.
+BACKUP_DEST=/var/backups/soc-relay
+# Nights to keep.
+KEEP=30
+# age public keys the archives are encrypted to, one per line (age-keygen prints them).
+# Only the public key is on the server. Keep the private key off the server.
+AGE_RECIPIENTS=/etc/soc-relay/backup-recipients.txt
+# age private key: only on the machine that restores (the second host, or brought in for a restore).
+AGE_IDENTITY=/etc/soc-relay/backup-identity.txt
+
+# Live copy: the second host, over SSH (key of root on this server, a plain user on the other side).
+# Empty = no live copy. On the second host, restore.sh takes this folder as its source.
+LIVE_TARGET=
+#LIVE_TARGET=socbackup@backup01.soc.example:/srv/soc-relay-live
+
+# Alert when the newest copy is older than this.
+COLD_MAX_AGE_HOURS=26
+LIVE_MAX_AGE_MIN=20

@@ -1,0 +1,14 @@
+[Unit]
+Description=SOC shared vault: egress block for the Team Relay containers
+Before=docker.service
+Wants=network-pre.target
+After=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/soc-relay/egress.nft
+ExecStop=/usr/sbin/nft delete table inet soc_relay_egress
+
+[Install]
+WantedBy=multi-user.target

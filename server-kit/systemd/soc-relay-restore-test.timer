@@ -1,0 +1,9 @@
+[Unit]
+Description=SOC shared vault: weekly restore test (run where the age private key is)
+
+[Timer]
+OnCalendar=Sun *-*-* 04:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

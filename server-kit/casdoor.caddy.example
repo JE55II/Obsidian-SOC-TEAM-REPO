@@ -1,0 +1,7 @@
+# Copy to <infra>/caddy-extra/casdoor.caddy (sign-in options B and C). Not tested by the kit.
+sso.{$DOMAIN_BASE} {
+  tls /certs/tls.crt /certs/tls.key
+  import security_headers
+  import access_log_redacted
+  reverse_proxy casdoor:8000
+}

@@ -24,9 +24,23 @@ sh workstation-vault/tools/verify-hashes.sh /path/to/an/analyst/vault
 plugin/build.sh https://your-relay-server   # builds, tests and verifies the plugin into plugin/dist/
 ```
 
-## Not tested yet
+## Test status, 2026-12-24
 
-Nothing here has been run inside the Obsidian app by the build. The checks above run outside Obsidian. Several Bases formulas in `shared-folder/Bases/` (due times, stale playbooks, "this note" filters) follow the Obsidian documentation but still need a look in the app.
+| Part | Passed | Where |
+| --- | --- | --- |
+| `shared-folder/` | `check_vault.py`: all checks passed | Cloud container and a Linux workstation |
+| `workstation-vault/` | Hash tests passed under `sh` and `dash`; the vault matches its release hashes | Cloud container and a Linux workstation |
+| `plugin/` | All 6 patches apply; 1,662 of 1,662 upstream tests pass; `verify.sh` OK; three builds gave the same `main.js` hash | Cloud container. On the workstation the patches applied, but the build could not run: no Node.js there |
+| `server-kit/` | Start, HTTPS, members, two-factor sign-in, egress block, cold backup, live backup over SSH, restore from both, restore test, image save and load, systemd unit checks, `shellcheck` | Cloud container, with the two Team Relay images built from the pinned source tag |
+
+Found by these tests and fixed: a restore from the live copy left the settings and keys owned by the backup account (`server-kit/restore.sh`), and `plugin/build.sh` now says which tool is missing before it starts.
+
+**Not tested yet**
+
+- Anything inside the Obsidian app: the Bases views of `shared-folder/` (due times, stale playbooks, "this note" filters follow the documentation only), the plugins of `workstation-vault/`, and the patched sync plugin.
+- The sync plugin against a live server, and live editing between two computers.
+- The published Team Relay images: the test network refused the host that serves their layers. Run the first-start checklist and `restore-test.sh` on them before a pilot.
+- A real Debian host, a real second host for the live backup, the timers under a running systemd, Casdoor sign-in.
 
 ## Licences
 
